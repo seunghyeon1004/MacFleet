@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MacFleet · Cluster monitor</title>
+<style>
+*{box-sizing:border-box}body{background:#10151c;color:#f4f5fa;margin:0 auto;max-width:1160px;padding:24px 4%;font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #333c4a;padding-bottom:18px}b{font-size:23px;letter-spacing:-1px}b:before{content:'✣';color:#76ebc6;margin-right:10px}small,label{font:12px ui-monospace,monospace;color:#a9bfd1;letter-spacing:.04em}h1{font-size:clamp(26px,3vw,40px);font-weight:580;letter-spacing:-.04em;margin:22px 0 8px}p{color:#becbd9;margin:6px 0 16px}nav{justify-content:flex-start;margin:16px 0;gap:7px}button{cursor:pointer;font:inherit;color:#cad6e0;padding:7px 13px;border-radius:9px;background:#1b2531;border:1px solid #334151}button[aria-pressed=true]{background:#8eedcc;color:#091d20;border-color:#8eedcc}button:hover{border-color:#8eedcc}
+main{display:grid;grid-template-columns:1.42fr 1fr;gap:14px}section,article{border:1px solid #303b4b;background:#18202a;border-radius:16px;padding:18px}section:first-child{background:radial-gradient(#293540 1px,transparent 1px) 0 0/17px 17px,#141c25}svg{display:block;width:100%;max-height:242px;margin:auto}h2{font-size:21px;margin:12px 0 4px}strong{color:#8eedcc}#nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(212px,100%),1fr));gap:12px;margin-top:14px}article{padding:15px}article .row{gap:2px;margin:6px 0}article .row span{font-size:14px}article i{width:49%;height:5px;background:#344458;border-radius:8px;overflow:hidden}i:after{content:'';display:block;width:var(--v);height:100%;background:#8fc5ff}.bad{color:#ff9285}footer{margin-top:14px;font-size:13px;color:#a2b4c5}#detail{min-height:64px}#path{font:600 23px ui-monospace,monospace;color:#8eedcc}.flow{stroke-dasharray:10 7;animation:move 1s linear infinite}@keyframes move{to{stroke-dashoffset:-34}}@media(prefers-reduced-motion:reduce){.flow{animation:none}}@media(max-width:730px){main{grid-template-columns:1fr}body{padding:16px}section{padding:14px}button{font-size:13px}}
+</style>
+<header><b>MacFleet</b><small id="mode">OFFLINE DEMO / SYNTHETIC</small></header>
+<h1 id="title">Waiting for the first signal</h1>
+<nav aria-label="Scenario"></nav>
+<main><section><div class="row"><label>NETWORK MAP</label><small id="count"></small></div><svg role="img" aria-label="Cluster links" viewBox="0 0 480 224"></svg></section>
+<section><label id="caption">TRANSFER REPLAY</label><h2 id="event"></h2><p id="detail"></p><div id="path"></div><p id="signal"></p><small id="note"></small></section></main>
+<div id="nodes"></div><footer id="foot"></footer>
+<script>
+const $=id=>document.getElementById(id)
+const labels=['Healthy','Link lost','Reroute','Verified','Recovered','Host offline']
+const rows=[
+['All links healthy','Direct path ready','A 1 GiB test file is queued for Mac 4. The preferred path is the direct link.','01 → 04','Ready to send'],
+['Direct link unavailable','Both Macs still online','The direct link stopped responding. No receipt yet. Check the alternate paths before retrying.','01 × 04','Direct path excluded'],
+['Traffic moves through Mac 3','Relay selected','Mac 3 carries the transfer. Mac 2 stays available for its simulation workload.','01 → 03 → 04','SSH file handoff'],
+['File integrity verified','One copy delivered','The receiver verified SHA-256 after writing the file. A second check confirmed the same digest.','01 → 03 → 04','1 GiB · 2.727 s · 375.46 MiB/s'],
+['Direct link restored','Simulated recovery','The verified file stays in place. Only new transfers return to the direct path.','01 → 04','Next job · direct'],
+['One Mac unreachable','Last signal retained','Mac 4 missed its poll. Its job state and three links are unknown. No retry is implied.','04 · offline','Last signal 42 s ago']]
+const pos=[[71,49],[409,49],[71,177],[409,177]]
+const id=i=>String(i).padStart(2,'0')
+function via(edges){
+ const up=(a,b)=>edges.some(([x,y,s])=>x===a&&y===b&&s==='up')
+ if(!edges.some(([x,y,s])=>x===1&&y===4&&s==='down'))return 0
+ return [3,2].find(n=>up(1,n)&&up(n,4))||0
+}
+function draw(nodes,edges,relay){
+ $('count').textContent=edges.filter(e=>e[2]==='up').length+' / '+edges.length+' links up'
+ const svg=document.querySelector('svg')
+ svg.innerHTML=edges.map(([a,b,state])=>{
+ const [x,y]=pos[a-1],[u,v]=pos[b-1]
+ const active=relay&&((a===1&&b===relay)||(a===relay&&b===4))
+ const color=active?'#8eedcc':state==='down'?'#ff706d':state==='up'?'#5b758e':'#69707a'
+ return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+color+'" stroke-width="'+(active?6:state==='down'?4:2)+'" class="'+(active?'flow':'')+'" stroke-dasharray="'+(state==='up'?'none':'6 6')+'"/>'
+ }).join('')+nodes.map((r,i)=>'<g transform="translate('+pos[i]+')"><rect x="-56" y="-23" width="112" height="46" rx="12" fill="#223242" stroke="#526476"/><circle cx="-36" r="5" fill="'+(r.online?'#8eedcc':'#ff9285')+'"/><text x="7" y="6" text-anchor="middle" fill="white" font-size="16">Mac '+id(i+1)+'</text></g>').join('')
+ const container=$('nodes')
+ container.replaceChildren()
+ function add(parent,tag,text,cls){
+   const item=document.createElement(tag)
+   if(cls)item.className=cls
+   item.textContent=text
+   parent.append(item)
+   return item
+ }
+ nodes.forEach((r,i)=>{
+   const article=add(container,'article','')
+   const head=add(article,'div','','row')
+   add(head,'strong','Mac '+id(i+1))
+   add(head,'small',r.online?'Online':'Offline',r.online?'':'bad')
+   for(const k of ['cpu','gpu','ram']){
+     const row=add(article,'div','','row')
+     const n=Number.isInteger(r[k])&&r[k]>=0&&r[k]<=100?r[k]:null
+     add(row,'label',k.toUpperCase())
+     add(row,'i','').style.setProperty('--v',(n??0)+'%')
+     add(row,'span',n==null?'—':n+'%')
+   }
+   const counts=r.tasks
+   const known=r.online&&Array.isArray(counts)&&counts.length===4&&counts.every(x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000)
+   const tasks=known?['Codex','Claude','Blender','FFmpeg'].flatMap((name,k)=>counts[k]?[name+' ×'+counts[k]]:[]).join(' · '):'Jobs unknown'
+   add(article,'div',tasks||'No matches')
+   const age=Number.isFinite(r.last)?Math.max(0,Math.floor(Date.now()/1000-r.last))+'s ago':'never'
+   add(article,'small','Last signal '+age)
+ })
+}
+function demo(s){
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',s===i))
+ const nodes=[[28,7,60,[1,0,0,0]],[42,19,72,[0,1,0,0]],[23,17,49,[0,0,1,0]],[15,28,57,[0,0,0,1]]].map(([cpu,gpu,ram,tasks],i)=>s===5&&i===3?{online:false,last:Date.now()/1000-42}:{online:true,last:Date.now()/1000-1,cpu,gpu,ram,tasks})
+ const edges=[[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]].map(([a,b])=>[a,b,b===4&&s===5?'unknown':a===1&&b===4&&s>=1&&s<=3?'down':'up'])
+ ;['title','event','detail','path','signal'].forEach((k,i)=>$(k).textContent=rows[s][i])
+ $('note').textContent=s===3?'MEASURED RESULT / SINGLE RUN':'SIMULATED SCENARIO'
+ $('foot').textContent='Offline replay · Synthetic machines and jobs · One measured transfer · Recovery simulated'
+ draw(nodes,edges,s===2||s===3?via(edges):0)
+}
+async function live(){
+ try{
+ const d=await (await fetch('/status',{cache:'no-store'})).json()
+ if(!d.nodes)return
+ if(Date.now()/1000-d.at>30)throw Error()
+ const relay=via(d.edges)
+ $('title').textContent=d.nodes.filter(r=>r.online).length+' of '+d.nodes.length+' Macs responding'
+ $('event').textContent=relay?'Alternate path detected':d.edges.some(e=>e[2]==='down')?'Link unavailable':'Latest poll'
+ $('detail').textContent='Link state uses both interface reports. Offline means the poll failed. A shared switch or powered host may still be reachable.'
+ $('path').textContent=relay?'01 → '+id(relay)+' → 04':''
+ $('signal').textContent=new Date(d.at*1000).toLocaleTimeString()
+ $('note').textContent=relay?'CANDIDATE ONLY / NO TRANSFER':'READ ONLY'
+ $('foot').textContent='Process counts include idle jobs. A dash means no measurement. Last signal is relative to this poll.'
+ draw(d.nodes,d.edges,relay)
+ }catch{$('title').textContent='Monitor unavailable';$('nodes').replaceChildren();document.querySelector('svg').replaceChildren();for(const k of ['count','event','detail','path','signal','note'])$(k).textContent=''}
+ finally{setTimeout(live,3000)}
+}
+if(location.protocol!=='http:'||location.hostname!=='127.0.0.1'||location.port!=='8765'||location.pathname!=='/'){
+ labels.forEach((name,i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>demo(i);document.querySelector('nav').append(b)})
+ demo(0)
+}else{$('mode').textContent='LIVE / READ ONLY';$('caption').textContent='LINK HEALTH';live()}
+</script></html>
